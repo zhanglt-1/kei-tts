@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>柯伊本地克隆 · 完全离线</title>
+<style>
+:root{--bg:#f6f7fb;--card:#fff;--line:#e6e8f0;--ink:#1f2433;--muted:#7b8194;--accent:#5b6ef5;--accent2:#874ef5;--soft:#eef0ff;--ok:#178a5a;--err:#d6455d}
+*{box-sizing:border-box}
+body{margin:0;background:linear-gradient(160deg,#eef1ff 0%,#f9f9fd 50%,#fdf4fb 100%);color:var(--ink);font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;min-height:100vh}
+.wrap{max-width:900px;margin:0 auto;padding:34px 20px 60px}
+header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:22px}
+h1{margin:0;font-size:24px;display:flex;align-items:center;gap:10px}
+.avatar{width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;display:grid;place-items:center;font-weight:700;font-size:17px;box-shadow:0 6px 18px rgba(91,110,245,.28)}
+.badge{font-size:12px;padding:5px 11px;border-radius:99px;background:#eaf8f1;color:var(--ok);font-weight:600;white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px;box-shadow:0 8px 28px rgba(31,36,51,.05);margin-bottom:16px}
+label{display:block;font-size:12px;font-weight:600;color:var(--muted);margin:0 0 6px}
+textarea,input,select{width:100%;border:1px solid var(--line);border-radius:10px;padding:11px 13px;font:inherit;color:var(--ink);background:#fff;outline:none;transition:border .15s,box-shadow .15s}
+textarea:focus,input:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(91,110,245,.12)}
+textarea{min-height:120px;resize:vertical;line-height:1.7}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.chip{font-size:12px;padding:5px 11px;border:1px solid var(--line);border-radius:99px;background:#fafbff;color:#4c5368;cursor:pointer;transition:.15s}
+.chip:hover{border-color:var(--accent);color:var(--accent);background:var(--soft)}
+.btn{border:0;border-radius:10px;padding:11px 18px;font:inherit;font-weight:600;cursor:pointer;transition:.15s}
+.btn-main{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;box-shadow:0 6px 18px rgba(91,110,245,.28)}
+.btn-main:hover{transform:translateY(-1px)}
+.btn-alt{background:#f0edff;color:#6742d8;border:1px solid #e2dbff}
+.btn-alt:hover{background:#e9e3ff}
+.btn-ghost{background:#f2f4fb;color:#4c5368}
+.btn-sm{padding:7px 12px;font-size:12px}
+.btn:disabled{opacity:.55;cursor:wait;transform:none}
+.actions{display:flex;align-items:center;gap:10px;margin-top:16px;flex-wrap:wrap}
+.msg{font-size:13px;margin-top:12px;padding:10px 13px;border-radius:10px;display:none}
+.msg.show{display:block}
+.msg.err{background:#fff1f3;color:var(--err);border:1px solid #ffd6dd}
+.msg.ok{background:#eefaf4;color:var(--ok);border:1px solid #c9eedd}
+.player{margin-top:16px;padding:15px;background:#f8f9fe;border:1px solid var(--line);border-radius:12px;display:none}
+.player.show{display:block}
+audio{width:100%;height:38px}
+.tips{font-size:12px;color:var(--muted);line-height:1.9}
+.tips b{color:var(--ink)}
+.tips code{background:#f0f2f9;padding:1px 5px;border-radius:5px;font-family:Consolas,monospace;font-size:11px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:16px}
+.row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-top:16px}
+.refline{display:flex;gap:8px;align-items:flex-end}
+.refline select{flex:1}
+.cmpcard{background:#f8f9fe;border:1px solid var(--line);border-radius:12px;padding:12px}
+.cmpcard h4{margin:0 0 6px;font-size:13px;color:var(--ink)}
+.cmpcard audio{height:34px}
+.cmpcard .btn{margin-top:6px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1><span class="avatar">Kei</span>柯伊本地克隆 · 完全离线</h1>
+    <span class="badge" id="badge">本地模型运行中</span>
+  </header>
+
+  <div class="card">
+    <label for="text">台词内容（中文 / 英文，纯本地合成）</label>
+    <textarea id="text" placeholder="输入台词，用柯伊的原声朗读……">老师，晚上好。这么晚还在加班吗？身体可是会吃不消的哦。</textarea>
+    <div class="chips" id="samples"></div>
+    <div class="row">
+      <div>
+        <label for="temp">采样温度 <span id="tempVal">0.10</span>（0 最稳，0.1~0.2 更自然）</label>
+        <input id="temp" type="range" min="0" max="0.8" step="0.05" value="0.1">
+      </div>
+      <div>
+        <label for="mode">音质润色</label>
+        <select id="mode">
+          <option value="natural">自然润色（推荐，去齿音 + 轻空间感）</option>
+          <option value="warm">柔和混响（更温润）</option>
+          <option value="off">原声直出（不处理）</option>
+        </select>
+      </div>
+    </div>
+    <div class="row">
+      <div>
+        <label for="ref">参考音色（柯伊真实游戏语音，共 100 段素材）</label>
+        <div class="refline">
+          <select id="ref"><option value="">加载中…</option></select>
+          <button class="btn btn-ghost btn-sm" id="refPlay" type="button">试听参考</button>
+        </div>
+      </div>
+      <div>
+        <label for="refAudio">参考音频播放器</label>
+        <audio id="refAudio" controls></audio>
+      </div>
+    </div>
+    <div class="actions">
+      <button class="btn btn-main" id="go">本地生成柯伊语音</button>
+      <button class="btn btn-alt" id="cmp">三组音色对比</button>
+      <button class="btn btn-ghost" id="dl" disabled>下载 WAV</button>
+      <span class="tips" id="status"></span>
+    </div>
+    <div class="msg" id="msg"></div>
+    <div class="player" id="player"><audio id="audio" controls></audio></div>
+    <div class="row3" id="cmpBox" style="display:none"></div>
+  </div>
+
+  <div class="card tips">
+    <b>为什么之前「有点假」：</b>旧版只用 5 秒单段参考 + 裸干声输出。现在从柯伊 100 段游戏语音中筛出 60+ 段干净对话，按语气做成 8 秒/完整版多组参考，并加入去低频、去齿音、清亮提亮与极轻早期反射，可切换对比。<br>
+    <b>完全本地：</b>文本与音频都不离开这台电脑，不需要 API Key、不需要联网、不需要显卡。模型为 pocket-tts int8 ONNX（224MB）。<br>
+    <b>运行方式：</b>在 <code>E:/kei</code> 下执行 <code>python kei_local_tts.py --server</code>，然后打开 <a href="http://127.0.0.1:8768/">http://127.0.0.1:8768/</a>。<br>
+    <b>命令行：</b><code>python kei_local_tts.py --ref kei_ref/kei_ref_gentle_8s.wav "老师，晚上好" out.wav</code>。<br>
+    <b>边界：</b>模型支持中文与英文（中文数字自动转写汉字）；日语假名不在词表内，日语台词建议用 <code>kei_clone_aliyun.py</code> 或 <code>kei_edge_tts.py</code>。<br>
+    <b>许可与免责：</b>模型权重 CC BY-NC 4.0（仅非商用）；柯伊角色语音版权归《蔚蓝档案》官方与声优所有，仅供个人学习娱乐，请勿商用或冒用角色名义发布。
+  </div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const SAMPLES = [
+  ["老师，晚上好。这么晚还在加班吗？身体可是会吃不消的哦。", "温柔关心"],
+  ["哼，老师总算想起来找我了吗？我还以为您今天又要忙到天亮呢。", "傲娇"],
+  ["关于夏莱的行程安排，我已经全部整理完毕了。请过目，老师。", "冷静汇报"],
+  ["……老师，稍微陪我一会儿就好。就这样，安静地待着也可以。", "轻声"],
+  ["今天的工作结束后，要不要一起去吃点儿什么？我可没有在期待哦。", "俏皮"]
+];
+SAMPLES.forEach(([t, label]) => {
+  const b = document.createElement("button");
+  b.className = "chip"; b.type = "button"; b.textContent = label;
+  b.onclick = () => { $("text").value = t; $("text").focus(); };
+  $("samples").appendChild(b);
+});
+$("temp").oninput = () => $("tempVal").textContent = Number($("temp").value).toFixed(2);
+let lastBlob = null;
+function showMsg(text, kind) { $("msg").className = "msg show " + kind; $("msg").textContent = text; }
+function dlButton(url, name) {
+  const b = document.createElement("button");
+  b.className = "btn btn-ghost btn-sm"; b.textContent = "下载 WAV";
+  b.onclick = () => { const a = document.createElement("a"); a.href = url; a.download = name; a.click(); };
+  return b;
+}
+function params() { return { text: $("text").value.trim(), temp: Number($("temp").value), mode: $("mode").value, ref: $("ref").value || null }; }
+
+fetch("/api/status").then(r => r.json()).then(d => {
+  const sel = $("ref");
+  sel.innerHTML = "";
+  Object.entries(d.refs || {}).forEach(([k, label]) => {
+    const o = document.createElement("option");
+    o.value = k; o.textContent = label; sel.appendChild(o);
+  });
+  if (d.refs && d.refs["kei_ref/kei_ref_mix_8s.wav"]) sel.value = "kei_ref/kei_ref_mix_8s.wav";
+  $("refPlay").onclick = () => {
+    if (!sel.value) return;
+    $("refAudio").src = "/api/ref?file=" + encodeURIComponent(sel.value);
+  };
+}).catch(() => { $("ref").innerHTML = '<option value="">状态读取失败</option>'; });
+
+$("go").onclick = async () => {
+  const p = params();
+  if (!p.text) return showMsg("请先输入台词。", "err");
+  $("go").disabled = true; $("cmp").disabled = true;
+  $("msg").className = "msg"; $("cmpBox").style.display = "none";
+  $("status").textContent = "本地合成中…";
+  const t0 = performance.now();
+  try {
+    const resp = await fetch("/api/tts", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(p)
+    });
+    if (!resp.ok) {
+      let d = ""; try { d = (await resp.json()).error || ""; } catch (_) {}
+      throw new Error(d || ("HTTP " + resp.status));
+    }
+    lastBlob = await resp.blob();
+    $("audio").src = URL.createObjectURL(lastBlob);
+    $("player").classList.add("show");
+    $("dl").disabled = false;
+    const sec = ((performance.now() - t0) / 1000).toFixed(1);
+    $("status").textContent = `完成 · ${(lastBlob.size / 1024).toFixed(0)} KB · ${sec}s`;
+    showMsg("已用柯伊音色在本地生成语音。", "ok");
+  } catch (e) {
+    $("status").textContent = "";
+    showMsg("生成失败：" + e.message, "err");
+  } finally { $("go").disabled = false; $("cmp").disabled = false; }
+};
+
+$("cmp").onclick = async () => {
+  const p = params();
+  if (!p.text) return showMsg("请先输入台词。", "err");
+  $("go").disabled = true; $("cmp").disabled = true;
+  $("msg").className = "msg"; $("status").textContent = "三组对比生成中（约 10~20 秒）…";
+  $("player").classList.remove("show"); $("cmpBox").style.display = "none";
+  const t0 = performance.now();
+  try {
+    const resp = await fetch("/api/tts", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...p, compare: true })
+    });
+    if (!resp.ok) {
+      let d = ""; try { d = (await resp.json()).error || ""; } catch (_) {}
+      throw new Error(d || ("HTTP " + resp.status));
+    }
+    const data = await resp.json();
+    const box = $("cmpBox"); box.innerHTML = "";
+    data.items.forEach((it, i) => {
+      const c = document.createElement("div"); c.className = "cmpcard";
+      const h = document.createElement("h4"); h.textContent = it.label; c.appendChild(h);
+      const au = document.createElement("audio"); au.controls = true; au.src = it.url; c.appendChild(au);
+      c.appendChild(dlButton(it.url, "柯伊_" + it.label + "_" + Date.now() + ".wav"));
+      box.appendChild(c);
+    });
+    box.style.display = "grid";
+    $("status").textContent = `三组完成 · ${((performance.now() - t0) / 1000).toFixed(1)}s`;
+    showMsg("依次试听三组，挑最贴近你心中柯伊的参考音色，然后回到上方下拉框选中它。", "ok");
+  } catch (e) {
+    $("status").textContent = "";
+    showMsg("对比失败：" + e.message, "err");
+  } finally { $("go").disabled = false; $("cmp").disabled = false; }
+};
+
+$("dl").onclick = () => {
+  if (!lastBlob) return;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(lastBlob);
+  a.download = "柯伊本地_" + Date.now() + ".wav";
+  a.click();
+};
+</script>
+</body>
+</html>
