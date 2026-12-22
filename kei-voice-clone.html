@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>柯伊原声 · 文本转语音</title>
+<style>
+:root{--bg:#f6f7fb;--card:#fff;--line:#e6e8f0;--ink:#1f2433;--muted:#7b8194;--accent:#5b6ef5;--accent2:#874ef5;--soft:#eef0ff;--ok:#178a5a;--err:#d6455d}
+*{box-sizing:border-box}
+body{margin:0;background:linear-gradient(160deg,#eef1ff 0%,#f8f8fc 45%,#fdf4fb 100%);color:var(--ink);font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;min-height:100vh}
+.wrap{max-width:860px;margin:0 auto;padding:34px 20px 60px}
+header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:22px}
+h1{margin:0;font-size:24px;letter-spacing:.3px;display:flex;align-items:center;gap:10px}
+.avatar{width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;display:grid;place-items:center;font-weight:700;font-size:17px;box-shadow:0 6px 18px rgba(91,110,245,.28)}
+.badge{font-size:12px;padding:5px 11px;border-radius:99px;background:var(--soft);color:var(--accent);font-weight:600;white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px;box-shadow:0 8px 28px rgba(31,36,51,.05);margin-bottom:16px}
+label{display:block;font-size:12px;font-weight:600;color:var(--muted);margin:0 0 6px}
+textarea,input,select{width:100%;border:1px solid var(--line);border-radius:10px;padding:11px 13px;font:inherit;color:var(--ink);background:#fff;outline:none;transition:border .15s,box-shadow .15s}
+textarea:focus,input:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(91,110,245,.12)}
+textarea{min-height:132px;resize:vertical;line-height:1.7}
+.row{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:16px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.chip{font-size:12px;padding:5px 11px;border:1px solid var(--line);border-radius:99px;background:#fafbff;color:#4c5368;cursor:pointer;transition:.15s}
+.chip:hover{border-color:var(--accent);color:var(--accent);background:var(--soft)}
+.btn{border:0;border-radius:10px;padding:12px 22px;font:inherit;font-weight:600;cursor:pointer;transition:.15s}
+.btn-main{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;box-shadow:0 6px 18px rgba(91,110,245,.28)}
+.btn-main:hover{transform:translateY(-1px);box-shadow:0 9px 22px rgba(91,110,245,.36)}
+.btn:disabled{opacity:.55;cursor:wait;transform:none}
+.btn-ghost{background:#f2f4fb;color:#4c5368}
+.actions{display:flex;align-items:center;gap:12px;margin-top:16px;flex-wrap:wrap}
+.msg{font-size:13px;margin-top:12px;padding:10px 13px;border-radius:10px;display:none}
+.msg.show{display:block}
+.msg.err{background:#fff1f3;color:var(--err);border:1px solid #ffd6dd}
+.msg.ok{background:#eefaf4;color:var(--ok);border:1px solid #c9eedd}
+.msg.info{background:var(--soft);color:#4a55c7;border:1px solid #dcdfff}
+.msg a{color:inherit;font-weight:600}
+.player{margin-top:16px;padding:15px;background:#f8f9fe;border:1px solid var(--line);border-radius:12px;display:none}
+.player.show{display:block}
+audio{width:100%;height:38px}
+.tips{font-size:12px;color:var(--muted);line-height:1.9}
+.tips b{color:var(--ink)}
+.tips code{background:#f0f2f9;padding:1px 5px;border-radius:5px;font-family:Consolas,monospace;font-size:11px}
+.tips a{color:var(--accent);text-decoration:none;font-weight:600}
+.step{display:inline-block;width:18px;height:18px;border-radius:50%;background:var(--soft);color:var(--accent);text-align:center;line-height:18px;font-size:11px;font-weight:700;margin-right:4px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1><span class="avatar">Kei</span>柯伊原声 · 文本转语音</h1>
+    <span class="badge" id="badge">CosyVoice 音色复刻</span>
+  </header>
+
+  <div class="card">
+    <label for="text">台词内容（中文 / 日语均可，跨语言保持柯伊音色）</label>
+    <textarea id="text" placeholder="例如：老师，晚上好。这么晚还在加班吗？身体可是会吃不消的哦。">老师，晚上好。这么晚还在加班吗？身体可是会吃不消的哦。</textarea>
+    <div class="chips" id="samples"></div>
+    <div class="row">
+      <div><label for="lang">台词语言</label><select id="lang"><option value="auto">自动识别</option><option value="zh">中文</option><option value="ja">日语</option></select></div>
+      <div><label for="style">语气 / 情绪</label><select id="style">
+        <option value="">默认（柯伊平稳）</option>
+        <option value="用温柔、略带关心的语气说话">温柔关心</option>
+        <option value="用略带傲娇、得意的语气说话">傲娇得意</option>
+        <option value="用冷静、认真汇报的语气说话">冷静汇报</option>
+        <option value="用轻轻的、带着困意的语气说话">困倦耳语</option>
+        <option value="用活泼、元气满满的语气说话">活泼元气</option>
+      </select></div>
+      <div><label for="rate">语速 <span id="rateVal">1.00</span></label><input id="rate" type="range" min="0.7" max="1.4" step="0.05" value="1"></div>
+    </div>
+    <div class="actions">
+      <button class="btn btn-main" id="go">生成柯伊原声</button>
+      <button class="btn btn-ghost" id="dl" disabled>下载 MP3</button>
+      <span class="tips" id="status"></span>
+    </div>
+    <div class="msg" id="msg"></div>
+    <div class="player" id="player"><audio id="audio" controls></audio></div>
+  </div>
+
+  <div class="card">
+    <label for="apikey">阿里云百炼 API Key（免费领取，仅保存在本机浏览器）</label>
+    <input id="apikey" type="password" placeholder="sk- 开头的 API Key" autocomplete="off">
+    <div class="tips" style="margin-top:10px">
+      <b>第一次使用：</b><br>
+      <span class="step">1</span><a href="https://bailian.console.aliyun.com/cn-beijing/model/settings/api-key" target="_blank" rel="noopener">打开百炼控制台领取免费 API Key</a>（支付宝/手机号登录，新用户有免费额度，创建复刻音色免费）<br>
+      <span class="step">2</span>复制 <code>sk-...</code> 粘贴到上面，点「生成柯伊原声」<br>
+      <span class="step">3</span>首次会自动用柯伊真实游戏语音创建复刻音色并缓存 ID，之后每次直接合成
+    </div>
+  </div>
+
+  <div class="card tips">
+    <b>关于音色：</b>参考音频取自《蔚蓝档案》柯伊（天童ケイ / CH0335）的真实游戏语音，经阿里云 CosyVoice v3.5 复刻，音色贴合原声，支持中文台词跨语言朗读。<br>
+    <b>推荐启动方式：</b>在本目录运行 <code>python kei_clone_aliyun.py --server</code>，然后浏览器打开 <a href="http://127.0.0.1:8767/">http://127.0.0.1:8767/</a>。这样 Key 由本机脚本代发请求，不受浏览器跨域限制；也可直接双击本 HTML 文件（若浏览器允许跨域则同样可用）。<br>
+    <b>命令行：</b><code>set DASHSCOPE_API_KEY=你的Key</code> 后运行 <code>python kei_clone_aliyun.py "老师，晚上好" out.mp3</code>。<br>
+    <b>免责声明：</b>柯伊角色语音版权归《蔚蓝档案》官方与声优所有，本工具仅供个人学习娱乐，请勿商用或对外冒用角色名义发布。
+  </div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const SAMPLES = [
+  ["老师，晚上好。这么晚还在加班吗？身体可是会吃不消的哦。", "温柔关心 · 中文"],
+  ["哼，老师总算想起来找我了吗？我还以为您今天又要忙到天亮呢。", "傲娇 · 中文"],
+  ["关于夏莱的行程安排，我已经全部整理完毕了。请过目，老师。", "冷静汇报 · 中文"],
+  ["先生、お久しぶりです。今日もお仕事、お疲れさまでした。", "日语问候"],
+  ["……老师，稍微陪我一会儿就好。就这样，安静地待着也可以。", "轻声 · 中文"]
+];
+const KEY_STORE = "kei_clone_dashscope_key";
+let lastBlob = null;
+
+SAMPLES.forEach(([t, label]) => {
+  const b = document.createElement("button");
+  b.className = "chip"; b.textContent = label; b.type = "button";
+  b.onclick = () => { $("text").value = t; $("text").focus(); };
+  $("samples").appendChild(b);
+});
+$("rate").oninput = () => $("rateVal").textContent = Number($("rate").value).toFixed(2);
+$("apikey").value = localStorage.getItem(KEY_STORE) || "";
+$("apikey").onchange = () => localStorage.setItem(KEY_STORE, $("apikey").value.trim());
+
+function showMsg(text, kind = "info") {
+  const el = $("msg");
+  el.className = "msg show " + kind;
+  el.innerHTML = text;
+}
+function clearMsg() { $("msg").className = "msg"; }
+
+async function detectLocalServer() {
+  if (location.protocol === "http:" && (location.hostname === "127.0.0.1" || location.hostname === "localhost")) {
+    try {
+      const r = await fetch("/api/status", { signal: AbortSignal.timeout ? AbortSignal.timeout(2500) : undefined });
+      if (r.ok) {
+        const j = await r.json();
+        $("badge").textContent = "本地服务已连接";
+        if (j.key_from_env) $("status").textContent = "已读取环境变量中的 Key";
+        return true;
+      }
+    } catch (_) {}
+  }
+  return false;
+}
+
+async function run() {
+  clearMsg();
+  const text = $("text").value.trim();
+  if (!text) return showMsg("请先输入要朗读的台词。", "err");
+  const key = $("apikey").value.trim();
+  localStorage.setItem(KEY_STORE, key);
+  const payload = {
+    text,
+    api_key: key,
+    rate: Number($("rate").value),
+    lang: $("lang").value === "auto" ? null : $("lang").value,
+    instruction: $("style").value
+  };
+  const local = location.protocol === "http:" && ["127.0.0.1", "localhost"].includes(location.hostname);
+  const url = local ? "/api/tts" : "https://dashscope.aliyuncs.com/api/v1/services/audio/tts/SpeechSynthesizer";
+  const directBody = local ? payload : {
+    model: "cosyvoice-v3.5-flash",
+    input: { text, voice: localStorage.getItem("kei_clone_voice_id") || "", format: "mp3",
+             sample_rate: 24000, rate: payload.rate, language_hints: [payload.lang || "zh"],
+             instruction: payload.instruction }
+  };
+  if (!local && !directBody.input.voice) {
+    return showMsg("直接双击打开本文件时，首次需通过本地服务创建音色。请运行 <code>python kei_clone_aliyun.py --server</code> 并打开 <a href='http://127.0.0.1:8767/'>http://127.0.0.1:8767/</a>，即可一键使用。", "err");
+  }
+  $("go").disabled = true;
+  $("status").textContent = "正在合成…";
+  try {
+    const resp = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + key },
+      body: JSON.stringify(local ? directBody : directBody)
+    });
+    if (!resp.ok) {
+      let d = "";
+      try { const j = await resp.json(); d = j.error || j.message || JSON.stringify(j); } catch (_) { d = await resp.text(); }
+      throw new Error(`HTTP ${resp.status}：${d || "请求失败"}`);
+    }
+    let blob;
+    if (local) {
+      blob = await resp.blob();
+    } else {
+      const j = await resp.json();
+      const audioUrl = j.output && j.output.audio && j.output.audio.url;
+      if (!audioUrl) throw new Error("接口未返回音频地址");
+      blob = await (await fetch(audioUrl)).blob();
+    }
+    lastBlob = blob;
+    const objUrl = URL.createObjectURL(blob);
+    $("audio").src = objUrl;
+    $("player").classList.add("show");
+    $("dl").disabled = false;
+    $("status").textContent = `已完成 · ${(blob.size / 1024).toFixed(0)} KB`;
+    showMsg("柯伊原声已生成，点击播放试听或下载 MP3。", "ok");
+  } catch (e) {
+    $("status").textContent = "";
+    const tip = e instanceof TypeError ? "（浏览器跨域限制，建议用本地服务方式打开）" : "";
+    showMsg("生成失败：" + e.message + tip, "err");
+  } finally {
+    $("go").disabled = false;
+  }
+}
+
+$("go").onclick = run;
+$("dl").onclick = () => {
+  if (!lastBlob) return;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(lastBlob);
+  a.download = "柯伊_" + Date.now() + ".mp3";
+  a.click();
+};
+detectLocalServer();
+</script>
+</body>
+</html>
