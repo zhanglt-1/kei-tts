@@ -110,6 +110,22 @@ audio{width:100%;height:38px}
 </div>
 <script>
 const $ = id => document.getElementById(id);
+// 无论以 http://127.0.0.1:8768/ 还是直接双击本地 HTML 打开，都指向同一本地服务
+const API_BASE = (location.hostname === "127.0.0.1" && location.port === "8768")
+  ? location.origin : "http://127.0.0.1:8768";
+const FALLBACK_REFS = {
+  "kei_ref/kei_ref_mix_8s.wav": "综合均衡 · 8 秒（推荐）",
+  "kei_ref/kei_ref_gentle_8s.wav": "温柔日常 · 8 秒",
+  "kei_ref/kei_ref_lively_8s.wav": "傲娇活泼 · 8 秒",
+  "kei_ref/kei_ref_calm_8s.wav": "冷静沉稳 · 8 秒",
+  "kei_ref/kei_reference_5s.wav": "原声精选 · 5 秒（最快）",
+  "kei_ref/kei_ref_gentle_15s.wav": "温柔日常 · 15 秒",
+  "kei_ref/kei_ref_lively_12s.wav": "傲娇活泼 · 12 秒",
+  "kei_ref/kei_ref_calm_16s.wav": "冷静沉稳 · 16 秒",
+  "kei_ref/kei_ref_mix_18s.wav": "综合均衡 · 18 秒",
+  "kei_ref/kei_reference_16s.wav": "原声精选 · 16 秒",
+  "kei_ref/kei_reference_20s.wav": "原声精选 · 20 秒"
+};
 const SAMPLES = [
   ["老师，晚上好。这么晚还在加班吗？身体可是会吃不消的哦。", "温柔关心"],
   ["哼，老师总算想起来找我了吗？我还以为您今天又要忙到天亮呢。", "傲娇"],
@@ -133,20 +149,34 @@ function dlButton(url, name) {
   return b;
 }
 function params() { return { text: $("text").value.trim(), temp: Number($("temp").value), mode: $("mode").value, ref: $("ref").value || null }; }
+function friendlyErr(e) {
+  if (e instanceof TypeError || /Failed to fetch/i.test(e.message)) {
+    return "连接不到本地服务。请在 E:/kei 下运行 python kei_local_tts.py --server，然后打开 http://127.0.0.1:8768/";
+  }
+  return e.message;
+}
 
-fetch("/api/status").then(r => r.json()).then(d => {
+function fillRefs(refs) {
   const sel = $("ref");
   sel.innerHTML = "";
-  Object.entries(d.refs || {}).forEach(([k, label]) => {
+  Object.entries(refs).forEach(([k, label]) => {
     const o = document.createElement("option");
     o.value = k; o.textContent = label; sel.appendChild(o);
   });
-  if (d.refs && d.refs["kei_ref/kei_ref_mix_8s.wav"]) sel.value = "kei_ref/kei_ref_mix_8s.wav";
+  if (refs["kei_ref/kei_ref_mix_8s.wav"]) sel.value = "kei_ref/kei_ref_mix_8s.wav";
   $("refPlay").onclick = () => {
     if (!sel.value) return;
-    $("refAudio").src = "/api/ref?file=" + encodeURIComponent(sel.value);
+    $("refAudio").src = API_BASE + "/api/ref?file=" + encodeURIComponent(sel.value);
   };
-}).catch(() => { $("ref").innerHTML = '<option value="">状态读取失败</option>'; });
+}
+fillRefs(FALLBACK_REFS);
+fetch(API_BASE + "/api/status").then(r => r.json()).then(d => {
+  if (d.refs && Object.keys(d.refs).length) fillRefs(d.refs);
+}).catch(() => {
+  $("badge").textContent = "未连接本地服务";
+  $("badge").style.background = "#fff1f3";
+  $("badge").style.color = "#d6455d";
+});
 
 $("go").onclick = async () => {
   const p = params();
@@ -156,7 +186,7 @@ $("go").onclick = async () => {
   $("status").textContent = "本地合成中…";
   const t0 = performance.now();
   try {
-    const resp = await fetch("/api/tts", {
+    const resp = await fetch(API_BASE + "/api/tts", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(p)
     });
     if (!resp.ok) {
@@ -172,7 +202,7 @@ $("go").onclick = async () => {
     showMsg("已用柯伊音色在本地生成语音。", "ok");
   } catch (e) {
     $("status").textContent = "";
-    showMsg("生成失败：" + e.message, "err");
+    showMsg("生成失败：" + friendlyErr(e), "err");
   } finally { $("go").disabled = false; $("cmp").disabled = false; }
 };
 
@@ -184,7 +214,7 @@ $("cmp").onclick = async () => {
   $("player").classList.remove("show"); $("cmpBox").style.display = "none";
   const t0 = performance.now();
   try {
-    const resp = await fetch("/api/tts", {
+    const resp = await fetch(API_BASE + "/api/tts", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...p, compare: true })
     });
@@ -195,10 +225,11 @@ $("cmp").onclick = async () => {
     const data = await resp.json();
     const box = $("cmpBox"); box.innerHTML = "";
     data.items.forEach((it, i) => {
+      const url = API_BASE + it.url;
       const c = document.createElement("div"); c.className = "cmpcard";
       const h = document.createElement("h4"); h.textContent = it.label; c.appendChild(h);
-      const au = document.createElement("audio"); au.controls = true; au.src = it.url; c.appendChild(au);
-      c.appendChild(dlButton(it.url, "柯伊_" + it.label + "_" + Date.now() + ".wav"));
+      const au = document.createElement("audio"); au.controls = true; au.src = url; c.appendChild(au);
+      c.appendChild(dlButton(url, "柯伊_" + it.label + "_" + Date.now() + ".wav"));
       box.appendChild(c);
     });
     box.style.display = "grid";
@@ -206,7 +237,7 @@ $("cmp").onclick = async () => {
     showMsg("依次试听三组，挑最贴近你心中柯伊的参考音色，然后回到上方下拉框选中它。", "ok");
   } catch (e) {
     $("status").textContent = "";
-    showMsg("对比失败：" + e.message, "err");
+    showMsg("对比失败：" + friendlyErr(e), "err");
   } finally { $("go").disabled = false; $("cmp").disabled = false; }
 };
 
