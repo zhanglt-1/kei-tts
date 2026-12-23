@@ -221,8 +221,15 @@ def start_server(port, engine):
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
+            # 允许直接双击本地 HTML（file://, Origin: null）访问本服务
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
             self.end_headers()
             self.wfile.write(body)
+
+        def do_OPTIONS(self):
+            self._send(204, b"", "text/plain; charset=utf-8")
 
         def do_GET(self):
             if self.path in ("/", "/index.html"):
