@@ -61,7 +61,7 @@ input[type=range]{padding:0;accent-color:var(--accent)}
   <div class="grid">
     <div><label for="voice">载体声线（负责自然语调）</label><select id="voice"></select></div>
     <div><label for="rate">语速 <span class="val" id="rateV">0%</span></label><input id="rate" type="range" min="-20" max="20" step="5" value="0"></div>
-    <div><label for="f0">柯伊音高对齐 <span class="val" id="f0V">+11 半音</span></label><input id="f0" type="range" min="0" max="14" step="1" value="11"></div>
+    <div><label for="f0">柯伊音高对齐 <span class="val" id="f0V">-1 半音</span></label><input id="f0" type="range" min="-5" max="6" step="1" value="-1"></div>
     <div><label for="idx">原声贴合度 <span class="val" id="idxV">0.35</span></label><input id="idx" type="range" min="0" max="0.7" step="0.05" value="0.35"></div>
   </div>
   <div class="row">
@@ -79,7 +79,7 @@ input[type=range]{padding:0;accent-color:var(--accent)}
 
 <div class="card foot">
   <b>原理：</b>先用微软神经语音生成自然流畅的中文/日语语调，再用 <b>柯伊专属 RVC v2 声线模型</b>（tapwodgp/TendouKeiBlueArchive）替换成柯伊本人的音色，并用 100 段柯伊真实游戏语音的 HuBERT 特征做检索增强。全程在本机 CPU 完成，不联网、不用 API Key。<br>
-  <b>调节建议：</b>音高对齐已按柯伊真实原声（F0 约 430Hz）自动匹配载体，觉得太尖可降到 +9~+10、太沉可升到 +12；想更像本人 → 贴合度拉到 0.5~0.6（过高会有金属感）；有电流感 → 降到 0.15~0.25。<br>
+  <b>调节建议：</b>音高对齐已按 100 段柯伊真实原声实测基频（中位数 264.5Hz）自动匹配载体，并补偿了 2kHz 明亮度与高频空气感；觉得太尖就往负值调、太沉就往正值调；想更像本人 → 贴合度拉到 0.45~0.6（过高会有金属感）；有电流感 → 降到 0.15~0.25。<br>
   <b>注意：</b>角色声线模型仅供个人娱乐学习，请勿商用或冒充角色本人对外发布。
 </div>
 </div>
@@ -88,17 +88,18 @@ const API = "http://127.0.0.1:8769";
 const $ = id => document.getElementById(id);
 const ZH = [["zh-CN-XiaoxiaoNeural","晓晓（自然女声）"],["zh-CN-XiaoyiNeural","晓伊（甜美少女）"],["zh-CN-liaoning-XiaobeiNeural","晓北（活泼）"]];
 const JA = [["ja-JP-NanamiNeural","Nanami（温柔女声）"],["ja-JP-AoiNeural","Aoi（清亮女声）"]];
-const F0KEY = {"zh-CN-XiaoxiaoNeural":11,"zh-CN-XiaoyiNeural":9,"zh-CN-liaoning-XiaobeiNeural":12,"ja-JP-NanamiNeural":8,"ja-JP-AoiNeural":8};
+const F0KEY = {"zh-CN-XiaoxiaoNeural":-1,"zh-CN-XiaoyiNeural":-3,"zh-CN-liaoning-XiaobeiNeural":2,"ja-JP-NanamiNeural":0,"ja-JP-AoiNeural":1};
 let lastBlob = null;
+const sign = v => (Number(v) >= 0 ? "+" : "") + Number(v) + " 半音";
 
 function fillVoices(){
   const s = $("voice"); s.innerHTML = "";
   const isJa = /[\u3040-\u30ff]/.test($("text").value);
   (isJa ? JA : ZH).forEach(([v,l]) => { const o=document.createElement("option"); o.value=v; o.textContent=l; s.appendChild(o); });
-  $("f0").value = F0KEY[s.value] ?? 10;
-  $("f0V").textContent = "+" + $("f0").value + " 半音";
+  $("f0").value = F0KEY[s.value] ?? 0;
+  $("f0V").textContent = sign($("f0").value);
 }
-$("voice").onchange = () => { $("f0").value = F0KEY[$("voice").value] ?? 10; $("f0V").textContent = "+" + $("f0").value + " 半音"; };
+$("voice").onchange = () => { $("f0").value = F0KEY[$("voice").value] ?? 0; $("f0V").textContent = sign($("f0").value); };
 function showMsg(t,cls){ $("msg").textContent=t; $("msg").className="msg "+(cls||""); }
 function params(){ return {
   text:$("text").value.trim(), voice:$("voice").value,
@@ -113,7 +114,7 @@ function dlButton(blob,name){
 $("text").addEventListener("input",fillVoices);
 document.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{$("text").value=b.dataset.s;fillVoices();});
 $("rate").oninput=()=>$("rateV").textContent=($("rate").value>=0?"+":"")+$("rate").value+"%";
-$("f0").oninput=()=>$("f0V").textContent="+"+$("f0").value+" 半音";
+$("f0").oninput=()=>$("f0V").textContent=sign($("f0").value);
 $("idx").oninput=()=>$("idxV").textContent=Number($("idx").value).toFixed(2);
 fillVoices();
 
