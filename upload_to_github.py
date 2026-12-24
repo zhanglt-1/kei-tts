@@ -23,6 +23,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 # "本地文件:仓库路径"；kei-tts.html 同时作为 Pages 首页 index.html
 FILES = [
+    "kei-rvc.html",
+    "kei_rvc_tts.py",
     "kei-local-clone.html",
     "kei-tts.html",
     "kei-tts.html:index.html",
@@ -35,8 +37,9 @@ FILES = [
     ".gitignore",
 ]
 
-IGNORE = """# 本地大模型权重（约 224MB，需另行下载）
+IGNORE = """# 本地大模型权重（约 224MB + RVC 底座约 430MB，需另行下载）
 kei_local/
+kei_rvc/
 # 柯伊游戏语音素材与参考音频（版权归官方与声优所有）
 kei_ref/
 *.wav
