@@ -61,16 +61,42 @@ CARRIERS = {
         ("ja-JP-AoiNeural", "Aoi（清亮女声）"),
     ],
 }
-# 把载体音域对齐到柯伊真实原声（F0 中位数约 430Hz）的推荐移调半音数
-VOICE_F0_KEY = {
-    "zh-CN-XiaoxiaoNeural": 11,
-    "zh-CN-XiaoyiNeural": 9,
-    "zh-CN-liaoning-XiaobeiNeural": 12,
-    "ja-JP-NanamiNeural": 8,
-    "ja-JP-AoiNeural": 8,
+# 实测 100 段柯伊真实游戏语音：F0 中位数 264.5Hz（平静对话 240~300Hz，激动时 400~600Hz）
+# 各载体语音实测基频，按目标 270Hz 换算移调半音数，避免把声音拔高成尖细的卡通音
+TARGET_F0 = 270.0
+CARRIER_F0 = {
+    "zh-CN-XiaoxiaoNeural": 286.0,
+    "zh-CN-XiaoyiNeural": 330.0,
+    "zh-CN-liaoning-XiaobeiNeural": 235.0,
+    "ja-JP-NanamiNeural": 271.0,
+    "ja-JP-AoiNeural": 260.0,
+    "local": 258.0,
 }
+VOICE_F0_KEY = {k: int(round(12.0 * math.log2(TARGET_F0 / v))) for k, v in CARRIER_F0.items()}
 
 _bh, _ah = signal.butter(N=5, Wn=48, btype="high", fs=SR_IN)
+
+
+def brighten(y, sr, peak_db=3.0, shelf_db=2.0):
+    """补偿 RVC 输出在 1~3kHz 中高频与 8kHz 以上空气感的缺失，贴近柯伊清亮原声。"""
+    sos_hp = signal.butter(2, 85, btype="high", fs=sr, output="sos")
+    y = signal.sosfilt(sos_hp, y)
+    w0 = 2 * np.pi * 2000.0 / sr
+    A = 10 ** (peak_db / 20)
+    alpha = np.sin(w0) / (2 * 1.0)
+    b = np.array([1 + alpha * A, -2 * np.cos(w0), 1 - alpha * A])
+    a = np.array([1 + alpha / A, -2 * np.cos(w0), 1 - alpha / A])
+    y = signal.lfilter(b / a[0], a / a[0], y)
+    w0 = 2 * np.pi * 6000.0 / sr
+    A = 10 ** (shelf_db / 20)
+    alpha = np.sin(w0) / 2 * np.sqrt((A + 1 / A) * (1 / 1.0 - 1) + 2)
+    b = np.array([A * ((A + 1) + (A - 1) * np.cos(w0) + 2 * np.sqrt(A) * alpha),
+                  -2 * A * ((A - 1) + (A + 1) * np.cos(w0)),
+                  A * ((A + 1) + (A - 1) * np.cos(w0) - 2 * np.sqrt(A) * alpha)])
+    a = np.array([(A + 1) - (A - 1) * np.cos(w0) + 2 * np.sqrt(A) * alpha,
+                  2 * ((A - 1) - (A + 1) * np.cos(w0)),
+                  (A + 1) - (A - 1) * np.cos(w0) - 2 * np.sqrt(A) * alpha])
+    return signal.lfilter(b / a[0], a / a[0], y).astype(np.float32)
 
 
 def resample(a, src, dst):
@@ -97,9 +123,17 @@ def edge_synth(text, voice, rate="+0%", pitch="+0Hz"):
                 out += chunk["data"]
         return bytes(out)
 
-    mp3 = asyncio.run(asyncio.wait_for(run(), timeout=6))
-    if len(mp3) <= 500:
-        raise RuntimeError("载体语音为空")
+    last_err = None
+    for _ in range(2):
+        try:
+            mp3 = asyncio.run(asyncio.wait_for(run(), timeout=12))
+            if len(mp3) > 500:
+                break
+            last_err = RuntimeError("载体语音为空")
+        except Exception as e:
+            last_err = e
+    else:
+        raise last_err or RuntimeError("载体语音生成失败")
     a, sr = sf.read(io.BytesIO(mp3), dtype="float32")
     if a.ndim > 1:
         a = a.mean(axis=1)
@@ -275,28 +309,32 @@ class KeiRVCEngine:
         rms_src = float(np.sqrt(np.mean(wav16k ** 2)) + 1e-6)
         rms_out = float(np.sqrt(np.mean(y ** 2)) + 1e-6)
         y = y * min(3.0, max(0.3, rms_src / rms_out))
-        return resample(y, self.tgt_sr, SR_OUT)
+        y = resample(y, self.tgt_sr, SR_OUT)
+        return brighten(y, SR_OUT)
 
     def synth(self, text, voice=None, rate="+0%", pitch="+0Hz", f0_up_key=None, index_rate=None, protect=0.5):
         parts = split_text(text)
         if not voice:
             voice = "ja-JP-NanamiNeural" if any("\u3040" <= c <= "\u30ff" for c in text) else "zh-CN-XiaoxiaoNeural"
-        if f0_up_key is None:
-            f0_up_key = VOICE_F0_KEY.get(voice, 10)
+        default_key = VOICE_F0_KEY.get(voice, 0)
         chunks = []
         for p in parts:
+            used = voice
             try:
                 carrier = edge_synth(p, voice, rate, pitch)
             except Exception:
                 try:
-                    alt = "zh-CN-XiaoyiNeural" if voice.startswith("zh") else "ja-JP-NanamiNeural"
+                    alt = "zh-CN-XiaoxiaoNeural" if voice.startswith("zh") else "ja-JP-NanamiNeural"
                     carrier = edge_synth(p, alt, rate, pitch)
-                    voice = alt
+                    used = alt
                 except Exception:
                     carrier = local_carrier(p)
+                    used = "local"
             if len(carrier) == 0:
                 continue
-            chunks.append(self.convert(carrier, f0_up_key=f0_up_key, index_rate=index_rate, protect=protect))
+            # 无论走哪个载体，都按该载体实测基频对齐到柯伊真实音域（270Hz）
+            key = VOICE_F0_KEY.get(used, 0) if f0_up_key is None else f0_up_key + (VOICE_F0_KEY.get(used, 0) - default_key)
+            chunks.append(self.convert(carrier, f0_up_key=key, index_rate=index_rate, protect=protect))
         if not chunks:
             return np.zeros(0, dtype=np.float32)
         gap = np.zeros(int(0.06 * SR_OUT), dtype=np.float32)
