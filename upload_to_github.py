@@ -128,20 +128,29 @@ def main():
         blob_sha = hashlib.sha1(b"blob " + str(len(content)).encode() + b"\0" + content).hexdigest()
         endpoint = f"/repos/{args.owner}/{args.repo}/contents/{remote}"
         sha = None
-        try:
-            cur = req("GET", endpoint + f"?ref={branch}", args.token)
-            sha = cur.get("sha")
-            if sha == blob_sha:
-                print(f"  已是最新：{remote}", flush=True)
-                continue
-        except RuntimeError as e:
-            if "HTTP 404" not in str(e):
+        for attempt in range(3):
+            try:
+                cur = req("GET", endpoint + f"?ref={branch}&_={hashlib.md5(content).hexdigest()[:8]}", args.token)
+                sha = cur.get("sha")
+                if sha == blob_sha:
+                    print(f"  已是最新：{remote}", flush=True)
+                    break
+            except RuntimeError as e:
+                if "HTTP 404" not in str(e):
+                    raise
+                sha = None
+            payload = {"message": f"upload {remote}", "content": base64.b64encode(content).decode("ascii"), "branch": branch}
+            if sha:
+                payload["sha"] = sha
+            try:
+                req("PUT", endpoint, args.token, payload)
+                print(f"  已上传：{remote} ({len(content)} B)", flush=True)
+                break
+            except RuntimeError as e:
+                if "HTTP 409" in str(e) and attempt < 2:
+                    print(f"  冲突，刷新 SHA 重试：{remote}", flush=True)
+                    continue
                 raise
-        payload = {"message": f"upload {remote}", "content": base64.b64encode(content).decode("ascii"), "branch": branch}
-        if sha:
-            payload["sha"] = sha
-        req("PUT", endpoint, args.token, payload)
-        print(f"  已上传：{remote} ({len(content)} B)", flush=True)
 
     if args.pages:
         try:
